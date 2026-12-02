@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "dependencies": {
+    "net10.0": {
+      "JustyBase.UCanAccess.File": {
+        "type": "Direct",
+        "requested": "[1.1.0, )",
+        "resolved": "1.1.0",
+        "contentHash": "eX3SylY0N7VIgfR2DGtwdhdIHXxN5aa1HYJ7oU1qfvviB5WH2iT9CnXITiMRjrL32h/gnPIxtjJaFl8ol6Y5IQ=="
+      },
+      "SkyCD.SDK": {
+        "type": "Direct",
+        "requested": "[3.0.0-alpha.6, 3.0.0-alpha.6]",
+        "resolved": "3.0.0-alpha.6",
+        "contentHash": "FHRoUo5jDJPenLcXRkUOPhzN+oXe7FwPIYvQGX96YvuDKJ7RMaxtiCPkPn4leVAH//VVuTWz9aqk1q8TNSpokQ=="
+      }
+    }
+  }
+}
