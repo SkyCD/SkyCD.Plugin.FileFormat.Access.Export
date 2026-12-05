@@ -109,6 +109,24 @@ public sealed class AccessListExportTests
     }
 
     [Fact]
+    public async Task Database_WritesTheProvidedModificationTime()
+    {
+        const string timestamp = "2024-07-14T09:30:45Z";
+        using var workspace = new TestWorkspace();
+        var path = workspace.GetPath("catalog.mdb");
+        using var payload = JsonDocument.Parse("""
+            [{"nodeId":"track","kind":"File","name":"Track.mp3","modified":"2024-07-14T09:30:45Z"}]
+            """);
+        await new FileFormatManager([new AccessListExportPlugin()])
+            .WriteFileAsync("skycd-access-list", path, payload.RootElement);
+
+        using var database = Database.Open(path, readOnly: true);
+        var table = database.GetTable("ItemList")!;
+        var index = Array.FindIndex(table.Columns.ToArray(), column => column.Name == "Modified");
+        Assert.Equal(timestamp, Assert.Single(table.Rows()).ToArray()[index]);
+    }
+
+    [Fact]
     public async Task CancellationDuringInserts_PreservesDestinationAndRemovesTemporaryFiles()
     {
         using var workspace = new TestWorkspace();
