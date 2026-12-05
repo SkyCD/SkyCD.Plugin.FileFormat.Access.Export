@@ -24,4 +24,7 @@
     <ItemGroup>
         <None Include="../../README.md;../../LICENSE" Pack="true" PackagePath="/" />
     </ItemGroup>
+    <ItemGroup>
+        <InternalsVisibleTo Include="SkyCD.Plugin.FileFormat.Access.Export.Tests" />
+    </ItemGroup>
 </Project>
