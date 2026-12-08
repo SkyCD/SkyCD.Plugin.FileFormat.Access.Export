@@ -10,11 +10,10 @@ internal sealed class TestTemporaryFiles : IPluginTemporaryFileService
     public IPluginTemporaryFileLease Create(string fileName) =>
         new FileLease(Directory.CreateTempSubdirectory(), fileName);
 
-    public IPluginTemporaryFileLease CreateInDirectory(string fileName, string parentDirectory) =>
-        new FileLease(Directory.CreateDirectory(System.IO.Path.Combine(parentDirectory, System.Guid.NewGuid().ToString("N"))),
-            fileName);
-
-    public IPluginTemporaryDirectoryLease CreateDirectory() => throw new System.NotSupportedException();
+    public IPluginTemporaryDirectoryLease CreateDirectory(string? parentDirectory = null) =>
+        new DirectoryLease(parentDirectory is null
+            ? Directory.CreateTempSubdirectory()
+            : Directory.CreateDirectory(Path.Combine(parentDirectory, System.Guid.NewGuid().ToString("N"))));
 
     public async Task<IPluginTemporaryFileLease> CopyFromAsync(
         Stream source, string fileName, CancellationToken cancellationToken = default)
@@ -31,6 +30,19 @@ internal sealed class TestTemporaryFiles : IPluginTemporaryFileService
             lease.Dispose();
             throw;
         }
+    }
+
+    private sealed class DirectoryLease(DirectoryInfo directory) : IPluginTemporaryDirectoryLease
+    {
+        public string Path => directory.FullName;
+
+        public string GetFilePath(string relativePath) => System.IO.Path.Combine(Path, relativePath);
+
+        public Stream CreateFile(string relativePath) => File.Open(GetFilePath(relativePath), FileMode.CreateNew);
+
+        public string CreateSubdirectory(string relativePath) => Directory.CreateDirectory(GetFilePath(relativePath)).FullName;
+
+        public void Dispose() => directory.Delete(recursive: true);
     }
 
     private sealed class FileLease(DirectoryInfo directory, string fileName) : IPluginTemporaryFileLease

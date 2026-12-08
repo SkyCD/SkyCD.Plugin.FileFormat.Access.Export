@@ -38,11 +38,12 @@ public sealed class AccessListExportPlugin(IPluginTemporaryFileService temporary
             cancellationToken.ThrowIfCancellationRequested();
             var export = request.Payload as AccessListExportRequest ?? new AccessListExportRequest { Rows = CoerceRows(request.Payload) };
             var directory = request.Target is FileStream file
-                ? Path.GetDirectoryName(Path.GetFullPath(file.Name))! : Path.GetTempPath();
-            using var temporary = temporaryFiles.CreateInDirectory("catalog.mdb", directory);
-            await Task.Run(() => WriteDatabase(temporary.Path, export, request.Progress, cancellationToken), cancellationToken);
+                ? Path.GetDirectoryName(Path.GetFullPath(file.Name))! : null;
+            using var temporary = temporaryFiles.CreateDirectory(directory);
+            var databasePath = temporary.GetFilePath("catalog.mdb");
+            await Task.Run(() => WriteDatabase(databasePath, export, request.Progress, cancellationToken), cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
-            await using var source = File.OpenRead(temporary.Path);
+            await using var source = File.OpenRead(databasePath);
             await source.CopyToAsync(request.Target, cancellationToken);
             request.Progress?.Report(100);
             return new FileFormatWriteResult { Success = true };
