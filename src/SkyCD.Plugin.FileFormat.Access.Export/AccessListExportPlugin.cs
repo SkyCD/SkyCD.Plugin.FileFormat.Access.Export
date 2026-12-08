@@ -1,3 +1,4 @@
+using SkyCD.SDK.Services;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -10,12 +11,11 @@ using SkyCD.SDK.Capabilities.FileFormats;
 using UCanAccess.File;
 using SkyCD.Plugin.FileFormat.Access.Export.Exceptions;
 using SkyCD.Plugin.FileFormat.Access.Export.Models;
-using SkyCD.Plugin.Storage;
 using FileDataType = UCanAccess.File.DataType;
 
 namespace SkyCD.Plugin.FileFormat.Access.Export;
 
-public sealed class AccessListExportPlugin : IFileFormatPluginCapability, IDataLossAwareFileFormatCapability
+public sealed class AccessListExportPlugin(IPluginTemporaryFileService temporaryFiles) : IFileFormatPluginCapability, IDataLossAwareFileFormatCapability
 {
     private const int MaxTextCharacters = 255;
 
@@ -38,11 +38,12 @@ public sealed class AccessListExportPlugin : IFileFormatPluginCapability, IDataL
             cancellationToken.ThrowIfCancellationRequested();
             var export = request.Payload as AccessListExportRequest ?? new AccessListExportRequest { Rows = CoerceRows(request.Payload) };
             var directory = request.Target is FileStream file
-                ? Path.GetDirectoryName(Path.GetFullPath(file.Name))! : Path.GetTempPath();
-            using var temporary = TemporaryDatabase.CreateNew(".mdb", directory);
-            await Task.Run(() => WriteDatabase(temporary.Path, export, request.Progress, cancellationToken), cancellationToken);
+                ? Path.GetDirectoryName(Path.GetFullPath(file.Name))! : null;
+            using var temporary = temporaryFiles.CreateDirectory(directory);
+            var databasePath = temporary.GetFilePath("catalog.mdb");
+            await Task.Run(() => WriteDatabase(databasePath, export, request.Progress, cancellationToken), cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
-            await using var source = File.OpenRead(temporary.Path);
+            await using var source = File.OpenRead(databasePath);
             await source.CopyToAsync(request.Target, cancellationToken);
             request.Progress?.Report(100);
             return new FileFormatWriteResult { Success = true };

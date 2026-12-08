@@ -29,8 +29,8 @@ public sealed class AccessListExportTests
             .Select(name => new AccessListColumn(name, name)).ToArray();
         Assert.Equal(["SELECT", "select_2", "Žąsis", "Column4", "Column5", "SELECT_2_2", "Column7"],
             AccessListExportPlugin.NormalizeColumnNames(columns));
-        Assert.False(new AccessListExportPlugin().SupportedFormat.CanRead);
-        Assert.True(new AccessListExportPlugin().SupportedFormat.CanWrite);
+        Assert.False(new AccessListExportPlugin(TestTemporaryFiles.Instance).SupportedFormat.CanRead);
+        Assert.True(new AccessListExportPlugin(TestTemporaryFiles.Instance).SupportedFormat.CanWrite);
     }
 
     [Fact]
@@ -54,7 +54,7 @@ public sealed class AccessListExportTests
         using var workspace = new TestWorkspace();
         var directory = workspace.Root;
         var path = Path.Combine(directory, "list.mdb");
-        await new FileFormatManager([new AccessListExportPlugin()])
+        await new FileFormatManager([new AccessListExportPlugin(TestTemporaryFiles.Instance)])
             .WriteFileAsync("skycd-access-list", path, SampleExport());
 
         var header = new byte[15];
@@ -98,7 +98,7 @@ public sealed class AccessListExportTests
               {"name":"plain.pdf","properties":null}
             ]
             """);
-        await new FileFormatManager([new AccessListExportPlugin()])
+        await new FileFormatManager([new AccessListExportPlugin(TestTemporaryFiles.Instance)])
             .WriteFileAsync("skycd-access-list", path, payload.RootElement);
 
         using var database = Database.Open(path, readOnly: true);
@@ -117,7 +117,7 @@ public sealed class AccessListExportTests
         using var payload = JsonDocument.Parse("""
             [{"nodeId":"track","kind":"File","name":"Track.mp3","modified":"2024-07-14T09:30:45Z"}]
             """);
-        await new FileFormatManager([new AccessListExportPlugin()])
+        await new FileFormatManager([new AccessListExportPlugin(TestTemporaryFiles.Instance)])
             .WriteFileAsync("skycd-access-list", path, payload.RootElement);
 
         using var database = Database.Open(path, readOnly: true);
@@ -140,7 +140,7 @@ public sealed class AccessListExportTests
             Rows = Enumerable.Range(0, 1000).Select(index => (IReadOnlyDictionary<string, object?>)
                 new Dictionary<string, object?> { ["Name"] = index.ToString(CultureInfo.InvariantCulture) })
         };
-        var manager = new FileFormatManager([new AccessListExportPlugin()]);
+        var manager = new FileFormatManager([new AccessListExportPlugin(TestTemporaryFiles.Instance)]);
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => manager.WriteFileAsync("skycd-access-list", path,
             export, new InlineProgress(_ => cancellation.Cancel()), cancellation.Token));
         Assert.Equal("original", await File.ReadAllTextAsync(path));
@@ -159,7 +159,7 @@ public sealed class AccessListExportTests
             Columns = [new("Name", "Name")],
             Rows = [new Dictionary<string, object?> { ["Name"] = new string('x', 256) }]
         };
-        var manager = new FileFormatManager([new AccessListExportPlugin()]);
+        var manager = new FileFormatManager([new AccessListExportPlugin(TestTemporaryFiles.Instance)]);
         var error = await Assert.ThrowsAsync<FileFormatWriteFailedException>(() => manager.WriteFileAsync("skycd-access-list", path, export));
         Assert.Contains("255-character", error.Message);
         Assert.Equal("original", await File.ReadAllTextAsync(path));
@@ -177,7 +177,7 @@ public sealed class AccessListExportTests
         try
         {
             var path = Path.Combine(directory, "list.mdb");
-            await new FileFormatManager([new AccessListExportPlugin()])
+            await new FileFormatManager([new AccessListExportPlugin(TestTemporaryFiles.Instance)])
                 .WriteFileAsync("skycd-access-list", path, SampleExport());
 
             var provider = AceProviderFactAttribute.FindProvider();
