@@ -9,19 +9,21 @@ using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
-using SkyCD.Plugin.FileFormat.Access.Export;
+using SkyCD.SDK.Capabilities.Catalog;
 using SkyCD.SDK.Capabilities.FileFormats;
-using SkyCD.Plugin.Runtime.Exceptions;
-using SkyCD.Plugin.Runtime.Managers;
+using SkyCD.Plugin.FileFormat.Access.Export.Exceptions;
 using UCanAccess.File;
 using Xunit;
 using SkyCD.Plugin.FileFormat.Access.Export.Models;
-using SkyCD.TestSupport;
 
 namespace SkyCD.Plugin.FileFormat.Access.Export.Tests;
 
-public sealed class AccessListExportTests
+public sealed class AccessListExportTests : IDisposable
 {
+    private readonly DirectoryInfo workspace = Directory.CreateTempSubdirectory("skycd-access-export-");
+
+    public void Dispose() => workspace.Delete(recursive: true);
+
     [Fact]
     public void Columns_NormalizeDeterministicallyWithoutLosingSupportedUnicode()
     {
@@ -29,8 +31,11 @@ public sealed class AccessListExportTests
             .Select(name => new AccessListColumn(name, name)).ToArray();
         Assert.Equal(["SELECT", "select_2", "Žąsis", "Column4", "Column5", "SELECT_2_2", "Column7"],
             AccessListExportPlugin.NormalizeColumnNames(columns));
-        Assert.False(new AccessListExportPlugin(TestTemporaryFiles.Instance).SupportedFormat.CanRead);
-        Assert.True(new AccessListExportPlugin(TestTemporaryFiles.Instance).SupportedFormat.CanWrite);
+        var plugin = new AccessListExportPlugin(TestTemporaryFiles.Instance);
+        Assert.IsAssignableFrom<IFileExporter>(plugin);
+        Assert.IsNotAssignableFrom<IFileReader>(plugin);
+        Assert.False(plugin.SupportedFormat.CanRead);
+        Assert.True(plugin.SupportedFormat.CanWrite);
     }
 
     [Fact]
@@ -51,15 +56,15 @@ public sealed class AccessListExportTests
     [Fact]
     public async Task Database_ReopensWithSelectedColumnsRequiredValuesAndInsertionOrder()
     {
-        using var workspace = new TestWorkspace();
-        var directory = workspace.Root;
+        var directory = workspace.FullName;
         var path = Path.Combine(directory, "list.mdb");
-        await new FileFormatManager([new AccessListExportPlugin(TestTemporaryFiles.Instance)])
-            .WriteFileAsync("skycd-access-list", path, SampleExport());
+        var length = await new AccessListExportPlugin(TestTemporaryFiles.Instance)
+            .WriteAsync(path, SampleRows().ToAsyncEnumerable(), SampleOptions());
 
         var header = new byte[15];
-        await using (var stream = File.OpenRead(path))
+        await using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None))
         {
+            Assert.Equal(stream.Length, length);
             stream.Position = 4;
             await stream.ReadExactlyAsync(header);
         }
@@ -87,98 +92,114 @@ public sealed class AccessListExportTests
     }
 
     [Fact]
-    public async Task Database_ExportsDescriptionsFromNativeJsonProperties()
-    {
-        using var workspace = new TestWorkspace();
-        var path = Path.Combine(workspace.Root, "list.mdb");
-        using var payload = JsonDocument.Parse("""
-            [
-              {"name":"lecture.pdf","properties":{"Description":"Public lecture notes"}},
-              {"name":"legacy.pdf","description":"Legacy description","properties":{"Description":"Other"}},
-              {"name":"plain.pdf","properties":null}
-            ]
-            """);
-        await new FileFormatManager([new AccessListExportPlugin(TestTemporaryFiles.Instance)])
-            .WriteFileAsync("skycd-access-list", path, payload.RootElement);
-
-        using var database = Database.Open(path, readOnly: true);
-        var table = database.GetTable("ItemList")!;
-        var descriptionIndex = Array.FindIndex(table.Columns.ToArray(), column => column.Name == "Description");
-        Assert.Equal(["Public lecture notes", "Legacy description", ""],
-            table.Rows().Select(row => Assert.IsType<string>(row.ToArray()[descriptionIndex])));
-    }
-
-    [Fact]
-    public async Task Database_WritesTheProvidedModificationTime()
+    public async Task Database_ExportsDescriptionAndModificationTimeFromTypedProperties()
     {
         const string timestamp = "2024-07-14T09:30:45Z";
-        using var workspace = new TestWorkspace();
-        var path = workspace.GetPath("catalog.mdb");
-        using var payload = JsonDocument.Parse("""
-            [{"nodeId":"track","kind":"File","name":"Track.mp3","modified":"2024-07-14T09:30:45Z"}]
-            """);
-        await new FileFormatManager([new AccessListExportPlugin(TestTemporaryFiles.Instance)])
-            .WriteFileAsync("skycd-access-list", path, payload.RootElement);
+        var path = Path.Combine(workspace.FullName, "list.mdb");
+        using var json = JsonDocument.Parse("\"Public lecture notes\"");
+        CatalogRecord[] records =
+        [
+            new("lecture", "lecture.pdf", CatalogRecordKind.File)
+            {
+                Properties = new Dictionary<string, object?>
+                {
+                    ["description"] = json.RootElement,
+                    ["lastwritetime"] = timestamp
+                }
+            },
+            new("plain", "plain.pdf", CatalogRecordKind.File)
+        ];
+        await new AccessListExportPlugin(TestTemporaryFiles.Instance).WriteAsync(path, records.ToAsyncEnumerable());
 
         using var database = Database.Open(path, readOnly: true);
         var table = database.GetTable("ItemList")!;
-        var index = Array.FindIndex(table.Columns.ToArray(), column => column.Name == "Modified");
-        Assert.Equal(timestamp, Assert.Single(table.Rows()).ToArray()[index]);
+        var description = Array.FindIndex(table.Columns.ToArray(), column => column.Name == "Description");
+        var modified = Array.FindIndex(table.Columns.ToArray(), column => column.Name == "Modified");
+        var rows = table.Rows().Select(row => row.ToArray()).ToArray();
+        Assert.Equal("Public lecture notes", rows[0][description]);
+        Assert.Equal(timestamp, rows[0][modified]);
+        Assert.Equal("", rows[1][description]);
     }
 
     [Fact]
-    public async Task CancellationDuringInserts_PreservesDestinationAndRemovesTemporaryFiles()
+    public async Task CancellationDuringInsertsPreservesDestinationAndCleansUpTemporaryFiles()
     {
-        using var workspace = new TestWorkspace();
-        var directory = workspace.Root;
-        var path = Path.Combine(directory, "list.mdb");
+        var path = Path.Combine(workspace.FullName, "list.mdb");
         await File.WriteAllTextAsync(path, "original");
         using var cancellation = new CancellationTokenSource();
-        var export = new AccessListExportRequest
+        async IAsyncEnumerable<CatalogRecord> Records()
         {
-            Columns = [new("Name", "Name")],
-            Rows = Enumerable.Range(0, 1000).Select(index => (IReadOnlyDictionary<string, object?>)
-                new Dictionary<string, object?> { ["Name"] = index.ToString(CultureInfo.InvariantCulture) })
-        };
-        var manager = new FileFormatManager([new AccessListExportPlugin(TestTemporaryFiles.Instance)]);
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => manager.WriteFileAsync("skycd-access-list", path,
-            export, new InlineProgress(_ => cancellation.Cancel()), cancellation.Token));
+            for (var index = 0; index < 64; index++)
+            {
+                await Task.Yield();
+                yield return new CatalogRecord(index.ToString(CultureInfo.InvariantCulture), "Name", CatalogRecordKind.File);
+            }
+
+            cancellation.Cancel();
+        }
+
+        var plugin = new AccessListExportPlugin(TestTemporaryFiles.Instance);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => plugin.WriteAsync(path, Records(),
+            new AccessListExportOptions { Columns = [new("Name", "Name")] }, cancellationToken: cancellation.Token));
+
         Assert.Equal("original", await File.ReadAllTextAsync(path));
-        Assert.Single(Directory.GetFiles(directory));
+        Assert.Single(workspace.EnumerateFileSystemInfos());
     }
 
     [Fact]
-    public async Task OversizedText_FailsWithoutTruncationOrReplacingDestination()
+    public async Task OversizedTextFailsWithoutTruncationOrReplacingDestination()
     {
-        using var workspace = new TestWorkspace();
-        var directory = workspace.Root;
-        var path = Path.Combine(directory, "list.mdb");
+        var path = Path.Combine(workspace.FullName, "list.mdb");
         await File.WriteAllTextAsync(path, "original");
-        var export = new AccessListExportRequest
-        {
-            Columns = [new("Name", "Name")],
-            Rows = [new Dictionary<string, object?> { ["Name"] = new string('x', 256) }]
-        };
-        var manager = new FileFormatManager([new AccessListExportPlugin(TestTemporaryFiles.Instance)]);
-        var error = await Assert.ThrowsAsync<FileFormatWriteFailedException>(() => manager.WriteFileAsync("skycd-access-list", path, export));
+        var records = new[] { new CatalogRecord("row", new string('x', 256), CatalogRecordKind.File) };
+        var plugin = new AccessListExportPlugin(TestTemporaryFiles.Instance);
+
+        var error = await Assert.ThrowsAsync<AccessExportValueTooLongException>(() => plugin.WriteAsync(path, records.ToAsyncEnumerable()));
         Assert.Contains("255-character", error.Message);
         Assert.Equal("original", await File.ReadAllTextAsync(path));
-        Assert.Single(Directory.GetFiles(directory));
+        Assert.Single(workspace.EnumerateFileSystemInfos());
+    }
+
+    [Fact]
+    public async Task CompleteExportCannotReplaceExistingDestination()
+    {
+        var path = Path.Combine(workspace.FullName, "list.mdb");
+        await File.WriteAllTextAsync(path, "original");
+
+        await Assert.ThrowsAsync<IOException>(() => new AccessListExportPlugin(TestTemporaryFiles.Instance)
+            .WriteAsync(path, SampleRows().ToAsyncEnumerable(), SampleOptions()));
+
+        Assert.Equal("original", await File.ReadAllTextAsync(path));
+        Assert.Single(workspace.EnumerateFileSystemInfos());
+    }
+
+    [Fact]
+    public async Task ReportsLossOfEntryIdsAndStatus()
+    {
+        var plugin = new AccessListExportPlugin(TestTemporaryFiles.Instance);
+        var row = new CatalogRecord("row", "Name", CatalogRecordKind.File)
+        {
+            ParentId = "parent",
+            Size = 2,
+            Status = "tracked"
+        };
+        var loss = await plugin.AssessDataLossAsync("list.mdb", new[] { row }.ToAsyncEnumerable());
+        Assert.Contains(loss, item => item.Name == FileFormatDataLossFields.Id);
+        Assert.Contains(loss, item => item.Name == FileFormatDataLossFields.Status);
     }
 
     [AceProviderFact]
     [SupportedOSPlatform("windows")]
     public async Task AceEngine_ReopensGeneratedDatabaseWithLocaleSchemaAndValues()
     {
-        using var workspace = new TestWorkspace();
-        var directory = workspace.Root;
+        var directory = workspace.FullName;
         object? connectionObject = null;
         object? recordsetObject = null;
         try
         {
             var path = Path.Combine(directory, "list.mdb");
-            await new FileFormatManager([new AccessListExportPlugin(TestTemporaryFiles.Instance)])
-                .WriteFileAsync("skycd-access-list", path, SampleExport());
+            await new AccessListExportPlugin(TestTemporaryFiles.Instance).WriteAsync(path, SampleRows().ToAsyncEnumerable(), SampleOptions());
 
             var provider = AceProviderFactAttribute.FindProvider();
             Assert.NotNull(provider);
@@ -210,27 +231,26 @@ public sealed class AccessListExportTests
         }
     }
 
-    private static AccessListExportRequest SampleExport() => new()
+    private static AccessListExportOptions SampleOptions() => new()
     {
-        Columns = [new("Name", "SELECT"), new("Other", "SELECT"), new("Empty", "Žąsis"), new("Size", "Size"), new("When", "When")],
-        Rows = new IReadOnlyDictionary<string, object?>[]
-        {
-            new Dictionary<string, object?>
-            {
-                ["Name"] = "O'Brien",
-                ["Other"] = "Žąsis",
-                ["Empty"] = "",
-                ["Size"] = 1234L,
-                ["When"] = new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero)
-            },
-            new Dictionary<string, object?> { ["Name"] = "Second", ["Other"] = null }
-        }
+        Columns = [new("Name", "SELECT"), new("Other", "SELECT"), new("Empty", "Žąsis"), new("ReportSize", "Size"), new("When", "When")]
     };
 
-    private sealed class InlineProgress(Action<int> report) : IProgress<int>
-    {
-        public void Report(int value) => report(value);
-    }
+    private static CatalogRecord[] SampleRows() =>
+    [
+        new("first", "O'Brien", CatalogRecordKind.File)
+        {
+            Properties = new Dictionary<string, object?>
+            {
+                ["Other"] = "Žąsis",
+                ["Empty"] = "",
+                ["ReportSize"] = 1234L,
+                ["When"] = new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero)
+            }
+        },
+        new("second", "Second", CatalogRecordKind.File)
+    ];
+
 }
 
 public sealed class AceProviderFactAttribute : FactAttribute

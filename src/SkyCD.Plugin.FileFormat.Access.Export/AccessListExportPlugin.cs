@@ -1,58 +1,65 @@
+using FileDataType = UCanAccess.File.DataType;
+using SkyCD.Plugin.FileFormat.Access.Export.Exceptions;
+using SkyCD.Plugin.FileFormat.Access.Export.Models;
+using SkyCD.SDK.Capabilities.Catalog;
+using SkyCD.SDK.Capabilities.FileFormats;
 using SkyCD.SDK.Services;
-using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Text.Json;
 using System.Threading;
-using System.Threading.Tasks;
-using SkyCD.SDK.Capabilities.FileFormats;
+using System;
 using UCanAccess.File;
-using SkyCD.Plugin.FileFormat.Access.Export.Exceptions;
-using SkyCD.Plugin.FileFormat.Access.Export.Models;
-using FileDataType = UCanAccess.File.DataType;
 
 namespace SkyCD.Plugin.FileFormat.Access.Export;
 
-public sealed class AccessListExportPlugin(IPluginTemporaryFileService temporaryFiles) : IFileFormatPluginCapability, IDataLossAwareFileFormatCapability
+public sealed class AccessListExportPlugin(IPluginTemporaryFileService temporaryFiles) : IFileExporter
 {
     private const int MaxTextCharacters = 255;
 
     public FileFormatDescriptor SupportedFormat => new("skycd-access-list", "Access list export (*.mdb)",
         [".mdb"], ["application/x-msaccess"], CanRead: false, CanWrite: true);
 
-    public bool PreservesCatalogScope => false;
-
-    public FileFormatDataLossAssessment AssessDataLoss(FileFormatDataLossRequest request) =>
-        new(FileFormatDataLossAssessmentBuilder.AssessEntries(request,
-            FileFormatEntryFieldSupport.Kind | FileFormatEntryFieldSupport.Size));
-
-    public Task<FileFormatReadResult> ReadAsync(FileFormatReadRequest request, CancellationToken cancellationToken = default) =>
-        Task.FromResult(new FileFormatReadResult { Success = false, Error = "Access list export is write-only." });
-
-    public async Task<FileFormatWriteResult> WriteAsync(FileFormatWriteRequest request, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<FileFormatDataLossItem>> AssessDataLossAsync(string fileName,
+        IAsyncEnumerable<CatalogRecord> records,
+        CancellationToken cancellationToken = default)
     {
-        try
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            var export = request.Payload as AccessListExportRequest ?? new AccessListExportRequest { Rows = CoerceRows(request.Payload) };
-            var directory = request.Target is FileStream file
-                ? Path.GetDirectoryName(Path.GetFullPath(file.Name))! : null;
-            using var temporary = temporaryFiles.CreateDirectory(directory);
-            var databasePath = temporary.GetFilePath("catalog.mdb");
-            await Task.Run(() => WriteDatabase(databasePath, export, request.Progress, cancellationToken), cancellationToken);
-            cancellationToken.ThrowIfCancellationRequested();
-            await using var source = File.OpenRead(databasePath);
-            await source.CopyToAsync(request.Target, cancellationToken);
-            request.Progress?.Report(100);
-            return new FileFormatWriteResult { Success = true };
-        }
-        catch (OperationCanceledException) { throw; }
-        catch (Exception exception)
-        {
-            return new FileFormatWriteResult { Success = false, Error = exception.Message };
-        }
+        var entries = await records.Select(static record => new FileFormatDataLossEntry(record.Id, record.ParentId,
+                record.Name, record.Kind.ToString(), record.Size, record.Status,
+                record.Properties.ToDictionary(static pair => pair.Key, static _ => (string?)null)))
+            .ToArrayAsync(cancellationToken);
+        var request = new FileFormatDataLossRequest(SupportedFormat.FormatId, fileName, entries, [], "en");
+        var items = FileFormatDataLossAssessmentBuilder.AssessEntries(request,
+            FileFormatEntryFieldSupport.Kind | FileFormatEntryFieldSupport.Size);
+        return items;
+    }
+
+    public Task<long> WriteAsync(string destinationPath, IAsyncEnumerable<CatalogRecord> records,
+        IReadOnlyDictionary<string, object?>? metadata = null, CancellationToken cancellationToken = default) =>
+        WriteAsync(destinationPath, records, new AccessListExportOptions(), cancellationToken);
+
+    /// <summary>Writes the record stream using the selected Access columns.</summary>
+    public async Task<long> WriteAsync(string destinationPath, IAsyncEnumerable<CatalogRecord> records,
+        AccessListExportOptions export,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var columns = export.Columns.ToArray();
+        var names = NormalizeColumnNames(columns);
+        var destination = Path.GetFullPath(destinationPath);
+        using var temporary = temporaryFiles.CreateDirectory(Path.GetDirectoryName(destination));
+        var databasePath = temporary.GetFilePath("catalog.mdb");
+
+        await Task.Run(() => WriteDatabaseAsync(databasePath, records, columns, names,
+            cancellationToken), cancellationToken);
+
+        cancellationToken.ThrowIfCancellationRequested();
+        var length = new FileInfo(databasePath).Length;
+        File.Move(databasePath, destination, overwrite: false);
+        return length;
     }
 
     public static IReadOnlyList<string> NormalizeColumnNames(IReadOnlyList<AccessListColumn> columns)
@@ -88,33 +95,44 @@ public sealed class AccessListExportPlugin(IPluginTemporaryFileService temporary
         _ => value.ToString() ?? string.Empty
     };
 
-    private static IEnumerable<IReadOnlyDictionary<string, object?>> CoerceRows(object payload)
+    private static object? ResolveValue(CatalogRecord record, string key) => key.ToLowerInvariant() switch
     {
-        if (payload is IEnumerable<IReadOnlyDictionary<string, object?>> rows) return rows;
-        if (payload is JsonElement { ValueKind: JsonValueKind.Array } array)
-            return array.EnumerateArray().Select(CoerceJsonRow);
-        throw new ArgumentException("Access export requires ordered catalog-list rows.", nameof(payload));
-    }
+        "name" => record.Name,
+        "path" => record.Path ?? ReadProperty(record.Properties, "Path"),
+        "kind" => record.Kind.ToString().ToLowerInvariant(),
+        "type" => record.Kind.ToString(),
+        "id" or "nodeid" => record.Id,
+        "parentid" => record.ParentId,
+        "size" or "sizebytes" => record.Size,
+        "childrencount" => record.ChildrenCount,
+        "contentsstate" => record.ContentsState.ToString(),
+        "status" => record.Status,
+        "modified" => ReadProperty(record.Properties, "Modified") ?? ReadProperty(record.Properties, "LastWriteTime"),
+        _ => ReadProperty(record.Properties, key)
+    };
 
-    private static IReadOnlyDictionary<string, object?> CoerceJsonRow(JsonElement row)
+    private static object? ReadProperty(IReadOnlyDictionary<string, object?> properties, string name)
     {
-        var values = row.EnumerateObject().ToDictionary(property => property.Name,
-            property => (object?)property.Value.Clone(), StringComparer.OrdinalIgnoreCase);
-        if (!values.ContainsKey("Description") &&
-            values.TryGetValue("properties", out var properties) &&
-            properties is JsonElement { ValueKind: JsonValueKind.Object } metadata &&
-            metadata.TryGetProperty("Description", out var description))
+        if (properties.TryGetValue(name, out var direct))
         {
-            values.Add("Description", description);
+            return direct;
         }
 
-        return values;
+        foreach (var (key, value) in properties)
+        {
+            if (string.Equals(key, name, StringComparison.OrdinalIgnoreCase))
+            {
+                return value;
+            }
+        }
+
+        return null;
     }
 
-    private static void WriteDatabase(string path, AccessListExportRequest export,
-        IProgress<int>? progress, CancellationToken cancellationToken)
+    private static async Task WriteDatabaseAsync(string path, IAsyncEnumerable<CatalogRecord> records,
+        IReadOnlyList<AccessListColumn> columns, IReadOnlyList<string> names,
+        CancellationToken cancellationToken)
     {
-        var names = NormalizeColumnNames(export.Columns);
         var operation = "creating the Jet database";
         try
         {
@@ -126,21 +144,17 @@ public sealed class AccessListExportPlugin(IPluginTemporaryFileService temporary
                     .WithRequired()).ToArray());
 
             operation = "inserting rows";
-            var written = 0;
-            foreach (var row in export.Rows)
+            await foreach (var record in records.WithCancellation(cancellationToken))
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var values = new object[names.Count];
                 for (var index = 0; index < names.Count; index++)
                 {
-                    var key = export.Columns[index].Key;
-                    var value = row.FirstOrDefault(pair => string.Equals(pair.Key, key, StringComparison.OrdinalIgnoreCase)).Value;
-                    var text = FormatValue(value);
+                    var text = FormatValue(ResolveValue(record, columns[index].Key));
                     if (text.Length > MaxTextCharacters) throw new AccessExportValueTooLongException(names[index]);
                     values[index] = text;
                 }
                 table.AddRow(values);
-                if (++written % 64 == 0) progress?.Report(Math.Min(99, written / 64));
             }
         }
         catch (Exception exception) when (exception is not OperationCanceledException and not AccessExportValueTooLongException)
