@@ -15,7 +15,7 @@
       <PackageReference Include="JustyBase.UCanAccess.File" Version="1.1.0" />
     </ItemGroup>
 <PropertyGroup>
-        <Version>0.1.0</Version>
+        <Version>0.1.1</Version>
         <PackageReadmeFile>README.md</PackageReadmeFile>
         <PackageLicenseExpression>MIT</PackageLicenseExpression>
         <PackageProjectUrl>https://github.com/SkyCD/SkyCD.Plugin.FileFormat.Access.Export</PackageProjectUrl>
