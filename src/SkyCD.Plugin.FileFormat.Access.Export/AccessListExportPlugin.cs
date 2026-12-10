@@ -1,3 +1,4 @@
+using SkyCD.SDK.Capabilities.Properties;
 using FileDataType = UCanAccess.File.DataType;
 using SkyCD.Plugin.FileFormat.Access.Export.Exceptions;
 using SkyCD.Plugin.FileFormat.Access.Export.Models;
@@ -107,7 +108,7 @@ public sealed class AccessListExportPlugin(IPluginTemporaryFileService temporary
         "childrencount" => record.ChildrenCount,
         "contentsstate" => record.ContentsState.ToString(),
         "status" => record.Status,
-        "modified" => ReadProperty(record.Properties, "Modified") ?? ReadProperty(record.Properties, "LastWriteTime"),
+        "modified" => ReadProperty(record.Properties, "Modified") ?? ReadProperty(record.Properties, KnownPropertyKeys.LastWriteTime),
         _ => ReadProperty(record.Properties, key)
     };
 
