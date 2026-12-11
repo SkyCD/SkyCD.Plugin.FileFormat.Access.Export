@@ -1,4 +1,4 @@
-using SkyCD.SDK.Capabilities.Properties;
+using SkyCD.SDK.Properties;
 using FileDataType = UCanAccess.File.DataType;
 using SkyCD.Plugin.FileFormat.Access.Export.Exceptions;
 using SkyCD.Plugin.FileFormat.Access.Export.Models;
