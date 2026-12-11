@@ -1,3 +1,4 @@
+using SkyCD.SDK.Capabilities.Properties;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -104,7 +105,7 @@ public sealed class AccessListExportTests : IDisposable
                 Properties = new Dictionary<string, object?>
                 {
                     ["description"] = json.RootElement,
-                    ["lastwritetime"] = timestamp
+                    [KnownPropertyKeys.LastWriteTime] = timestamp
                 }
             },
             new("plain", "plain.pdf", CatalogRecordKind.File)
