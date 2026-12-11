@@ -1,0 +1,10 @@
+exceptions:
+  sky_cd:
+    plugin:
+      file_format:
+        access:
+          export:
+            exceptions:
+              access_export_invalid_column_count_exception: "Eksportuodami į „Access“ pasirinkite nuo 1 iki 255 stulpelių."
+              access_export_operation_exception: "Nepavyko sukurti „Access“ duomenų bazės arba į ją įrašyti duomenų."
+              access_export_value_too_long_exception: "„Access“ TEXT reikšmė viršija 255 simbolių ribą. Pasirinkite trumpesnę reikšmę ir bandykite dar kartą."

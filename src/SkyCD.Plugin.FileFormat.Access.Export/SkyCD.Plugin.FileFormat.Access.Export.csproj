@@ -9,6 +9,7 @@
         <Description>Exports the current list or result set to a Microsoft Access database (*.mdb).</Description>
     </PropertyGroup>
     <ItemGroup>
+        <EmbeddedResource Include="Translations/*.yaml" />
         <PackageReference Include="SkyCD.SDK" Version="[$(SkyCdSdkVersion)]" />
     </ItemGroup>
     <ItemGroup>

@@ -5,6 +5,7 @@ using SkyCD.Plugin.FileFormat.Access.Export.Models;
 using SkyCD.SDK.Capabilities.Catalog;
 using SkyCD.SDK.Capabilities.FileFormats;
 using SkyCD.SDK.Services;
+using SkyCD.SDK.Localization;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -17,9 +18,18 @@ using UCanAccess.File;
 
 namespace SkyCD.Plugin.FileFormat.Access.Export;
 
-public sealed class AccessListExportPlugin(IPluginTemporaryFileService temporaryFiles) : IFileExporter
+public sealed class AccessListExportPlugin : IFileExporter
 {
     private const int MaxTextCharacters = 255;
+    private readonly IPluginTemporaryFileService temporaryFiles;
+
+    public AccessListExportPlugin(IPluginTemporaryFileService temporaryFiles, ITranslationRegistry registry)
+    {
+        ArgumentNullException.ThrowIfNull(registry);
+        this.temporaryFiles = temporaryFiles;
+        registry.RegisterCatalog(new EmbeddedTranslationCatalog(typeof(AccessListExportPlugin).Assembly,
+            "SkyCD.Plugin.FileFormat.Access.Export.Translations."));
+    }
 
     public FileFormatDescriptor SupportedFormat => new("skycd-access-list", "Access list export (*.mdb)",
         [".mdb"], ["application/x-msaccess"], CanRead: false, CanWrite: true);
@@ -65,7 +75,7 @@ public sealed class AccessListExportPlugin(IPluginTemporaryFileService temporary
 
     public static IReadOnlyList<string> NormalizeColumnNames(IReadOnlyList<AccessListColumn> columns)
     {
-        if (columns.Count is < 1 or > 255) throw new ArgumentOutOfRangeException(nameof(columns));
+        if (columns.Count is < 1 or > 255) throw new AccessExportInvalidColumnCountException();
         var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var names = new List<string>(columns.Count);
         for (var index = 0; index < columns.Count; index++)

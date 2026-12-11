@@ -32,7 +32,7 @@ public sealed class AccessListExportTests : IDisposable
             .Select(name => new AccessListColumn(name, name)).ToArray();
         Assert.Equal(["SELECT", "select_2", "Žąsis", "Column4", "Column5", "SELECT_2_2", "Column7"],
             AccessListExportPlugin.NormalizeColumnNames(columns));
-        var plugin = new AccessListExportPlugin(TestTemporaryFiles.Instance);
+        var plugin = new AccessListExportPlugin(TestTemporaryFiles.Instance, new RecordingTranslationRegistry());
         Assert.IsAssignableFrom<IFileExporter>(plugin);
         Assert.IsNotAssignableFrom<IFileReader>(plugin);
         Assert.False(plugin.SupportedFormat.CanRead);
@@ -59,7 +59,7 @@ public sealed class AccessListExportTests : IDisposable
     {
         var directory = workspace.FullName;
         var path = Path.Combine(directory, "list.mdb");
-        var length = await new AccessListExportPlugin(TestTemporaryFiles.Instance)
+        var length = await new AccessListExportPlugin(TestTemporaryFiles.Instance, new RecordingTranslationRegistry())
             .WriteAsync(path, SampleRows().ToAsyncEnumerable(), SampleOptions());
 
         var header = new byte[15];
@@ -110,7 +110,7 @@ public sealed class AccessListExportTests : IDisposable
             },
             new("plain", "plain.pdf", CatalogRecordKind.File)
         ];
-        await new AccessListExportPlugin(TestTemporaryFiles.Instance).WriteAsync(path, records.ToAsyncEnumerable());
+        await new AccessListExportPlugin(TestTemporaryFiles.Instance, new RecordingTranslationRegistry()).WriteAsync(path, records.ToAsyncEnumerable());
 
         using var database = Database.Open(path, readOnly: true);
         var table = database.GetTable("ItemList")!;
@@ -139,7 +139,7 @@ public sealed class AccessListExportTests : IDisposable
             cancellation.Cancel();
         }
 
-        var plugin = new AccessListExportPlugin(TestTemporaryFiles.Instance);
+        var plugin = new AccessListExportPlugin(TestTemporaryFiles.Instance, new RecordingTranslationRegistry());
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => plugin.WriteAsync(path, Records(),
             new AccessListExportOptions { Columns = [new("Name", "Name")] }, cancellationToken: cancellation.Token));
@@ -154,7 +154,7 @@ public sealed class AccessListExportTests : IDisposable
         var path = Path.Combine(workspace.FullName, "list.mdb");
         await File.WriteAllTextAsync(path, "original");
         var records = new[] { new CatalogRecord("row", new string('x', 256), CatalogRecordKind.File) };
-        var plugin = new AccessListExportPlugin(TestTemporaryFiles.Instance);
+        var plugin = new AccessListExportPlugin(TestTemporaryFiles.Instance, new RecordingTranslationRegistry());
 
         var error = await Assert.ThrowsAsync<AccessExportValueTooLongException>(() => plugin.WriteAsync(path, records.ToAsyncEnumerable()));
         Assert.Contains("255-character", error.Message);
@@ -168,7 +168,7 @@ public sealed class AccessListExportTests : IDisposable
         var path = Path.Combine(workspace.FullName, "list.mdb");
         await File.WriteAllTextAsync(path, "original");
 
-        await Assert.ThrowsAsync<IOException>(() => new AccessListExportPlugin(TestTemporaryFiles.Instance)
+        await Assert.ThrowsAsync<IOException>(() => new AccessListExportPlugin(TestTemporaryFiles.Instance, new RecordingTranslationRegistry())
             .WriteAsync(path, SampleRows().ToAsyncEnumerable(), SampleOptions()));
 
         Assert.Equal("original", await File.ReadAllTextAsync(path));
@@ -178,7 +178,7 @@ public sealed class AccessListExportTests : IDisposable
     [Fact]
     public async Task ReportsLossOfEntryIdsAndStatus()
     {
-        var plugin = new AccessListExportPlugin(TestTemporaryFiles.Instance);
+        var plugin = new AccessListExportPlugin(TestTemporaryFiles.Instance, new RecordingTranslationRegistry());
         var row = new CatalogRecord("row", "Name", CatalogRecordKind.File)
         {
             ParentId = "parent",
@@ -200,7 +200,7 @@ public sealed class AccessListExportTests : IDisposable
         try
         {
             var path = Path.Combine(directory, "list.mdb");
-            await new AccessListExportPlugin(TestTemporaryFiles.Instance).WriteAsync(path, SampleRows().ToAsyncEnumerable(), SampleOptions());
+            await new AccessListExportPlugin(TestTemporaryFiles.Instance, new RecordingTranslationRegistry()).WriteAsync(path, SampleRows().ToAsyncEnumerable(), SampleOptions());
 
             var provider = AceProviderFactAttribute.FindProvider();
             Assert.NotNull(provider);

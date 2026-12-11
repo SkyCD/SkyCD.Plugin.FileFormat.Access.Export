@@ -1,0 +1,10 @@
+exceptions:
+  sky_cd:
+    plugin:
+      file_format:
+        access:
+          export:
+            exceptions:
+              access_export_invalid_column_count_exception: "Select between 1 and 255 columns for Access export."
+              access_export_operation_exception: "The Access database could not be created or populated."
+              access_export_value_too_long_exception: "An Access TEXT value exceeds the 255-character limit. Select a shorter value and retry."
