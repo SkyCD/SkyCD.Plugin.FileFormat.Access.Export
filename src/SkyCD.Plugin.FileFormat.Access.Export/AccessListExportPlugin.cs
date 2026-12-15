@@ -23,7 +23,7 @@ public sealed class AccessListExportPlugin : IFileExporter
     private const int MaxTextCharacters = 255;
     private readonly IPluginTemporaryFileService temporaryFiles;
 
-    public AccessListExportPlugin(IPluginTemporaryFileService temporaryFiles, ITranslationRegistry registry)
+    public AccessListExportPlugin(IPluginTemporaryFileService temporaryFiles, ITranslationService registry)
     {
         ArgumentNullException.ThrowIfNull(registry);
         this.temporaryFiles = temporaryFiles;
