@@ -47,7 +47,7 @@ columns described below.
 ## What this export produces
 
 The file is an Access database in the 2003 format, and it holds a single table named `ItemList`.
-Every entry of the open catalog becomes one row, folders and discs included. The table has seven
+Every entry of the open catalog becomes one row, folders and discs included. The table has six
 columns:
 
 | Column | Content |
@@ -58,16 +58,15 @@ columns:
 | `SizeBytes` | The entry size in bytes. |
 | `Modified` | The last write time, when the catalog recorded one. |
 | `Description` | The description you wrote on the entry. |
-| `Disk` | A `Disk` property on the entry, empty when the entry has none. |
 
 Values go in as text. Sizes carry no thousands separators and dates are written as ISO-8601 values
 such as `2026-01-02T03:04:05Z`, so the same number appears whatever language your Windows uses. A
 field the entry does not have stays an empty cell. Two rows of a small catalog look like this:
 
-| Name | Path | Kind | SizeBytes | Modified | Description | Disk |
-| --- | --- | --- | --- | --- | --- | --- |
-| `concert.mp3` | `/Music/2026/concert.mp3` | `file` | `8421376` | `2026-01-02T03:04:05Z` | live recording | |
-| `Notes.pdf` | `/Documents/Notes.pdf` | `file` | `120432` | `2025-11-03T18:22:10Z` | | |
+| Name | Path | Kind | SizeBytes | Modified | Description |
+| --- | --- | --- | --- | --- | --- |
+| `concert.mp3` | `/Music/2026/concert.mp3` | `file` | `8421376` | `2026-01-02T03:04:05Z` | live recording |
+| `Notes.pdf` | `/Documents/Notes.pdf` | `file` | `120432` | `2025-11-03T18:22:10Z` | |
 
 Because every column is a text field, Access does not treat sizes as numbers or dates as dates.
 Convert a column inside Access when you need to sort or filter by it.
@@ -77,7 +76,7 @@ The export does not include:
 - **Entry identifiers**: the internal SkyCD id of each entry, and the parent folder it sits in, so
   the file is a flat list and does not carry the folder structure of the catalog.
 - **Status values**: the status you assigned to entries.
-- **Your other fields**: only the seven columns above are written, so custom properties you keep on
+- **Your other fields**: only the six columns above are written, so custom properties you keep on
   entries stay out of the file.
 - **Long text**: a value over 255 characters stops the export and names the column that exceeded the
   limit. Nothing is shortened to fit.
@@ -99,7 +98,7 @@ Code that references the plugin can choose its own columns. `AccessListExportPlu
 - Headers are adjusted for Access: an empty one, one over 64 characters, or one holding a character
   Access rejects becomes `Column1`, `Column2`, and a repeated name gets a `_2`, `_3` suffix.
 
-SkyCD itself always uses the seven default columns, so this overload is for code that embeds the
+SkyCD itself always uses the six default columns, so this overload is for code that embeds the
 plugin.
 
 ## Contributing

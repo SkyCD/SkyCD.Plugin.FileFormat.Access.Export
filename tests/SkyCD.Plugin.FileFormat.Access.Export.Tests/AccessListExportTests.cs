@@ -93,6 +93,54 @@ public sealed class AccessListExportTests : IDisposable
     }
 
     [Fact]
+    public async Task Database_DefaultExportOmitsDiskColumn()
+    {
+        var path = Path.Combine(workspace.FullName, "list.mdb");
+        var record = new CatalogRecord("song", "concert.mp3", CatalogRecordKind.File)
+        {
+            Path = "/Music/concert.mp3",
+            Size = 8421376,
+            Properties = new Dictionary<string, object?> { ["Disk"] = "Music disc" }
+        };
+        IFileExporter exporter = new AccessListExportPlugin(TestTemporaryFiles.Instance, new RecordingTranslationService());
+        await exporter.WriteAsync(path, new[] { record }.ToAsyncEnumerable());
+
+        using var database = Database.Open(path, readOnly: true);
+        var table = database.GetTable("ItemList")!;
+        Assert.Equal(["Name", "Path", "Kind", "SizeBytes", "Modified", "Description"],
+            table.Columns.Select(column => column.Name).ToArray());
+        Assert.Equal(new object[] { "concert.mp3", "/Music/concert.mp3", "file", "8421376", "", "" },
+            Assert.Single(table.Rows()).ToArray());
+    }
+
+    [Fact]
+    public async Task Database_ExplicitDiskColumnExportsEntryProperty()
+    {
+        var path = Path.Combine(workspace.FullName, "list.mdb");
+        CatalogRecord[] records =
+        [
+            new("song", "concert.mp3", CatalogRecordKind.File)
+            {
+                Properties = new Dictionary<string, object?> { ["disk"] = "Music disc" }
+            },
+            new("plain", "plain.pdf", CatalogRecordKind.File)
+        ];
+        await new AccessListExportPlugin(TestTemporaryFiles.Instance, new RecordingTranslationService())
+            .WriteAsync(path, records.ToAsyncEnumerable(), new AccessListExportOptions
+            {
+                Columns = [new("Name", "Name"), new("Disk", "Disk")]
+            });
+
+        using var database = Database.Open(path, readOnly: true);
+        var table = database.GetTable("ItemList")!;
+        Assert.Equal(["Name", "Disk"], table.Columns.Select(column => column.Name).ToArray());
+        var rows = table.Rows().Select(row => row.ToArray()).ToArray();
+        Assert.Equal(2, rows.Length);
+        Assert.Equal(new object[] { "concert.mp3", "Music disc" }, rows[0]);
+        Assert.Equal(new object[] { "plain.pdf", "" }, rows[1]);
+    }
+
+    [Fact]
     public async Task Database_ExportsDescriptionAndModificationTimeFromTypedProperties()
     {
         const string timestamp = "2024-07-14T09:30:45Z";
