@@ -116,5 +116,3 @@ plugin.
   The tests write their own `.mdb` files, so running them needs no Microsoft Access installation. One
   test that reopens the generated file through the Access database engine skips itself on systems
   without it.
-
-Licensed under [MIT](LICENSE).
