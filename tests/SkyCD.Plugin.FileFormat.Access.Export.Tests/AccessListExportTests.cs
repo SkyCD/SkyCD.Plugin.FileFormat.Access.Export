@@ -1,3 +1,4 @@
+using SkyCD.Testing;
 using SkyCD.SDK.Properties;
 using System;
 using System.Collections.Generic;
@@ -60,7 +61,7 @@ public sealed class AccessListExportTests : IDisposable
         var directory = workspace.FullName;
         var path = Path.Combine(directory, "list.mdb");
         var length = await new AccessListExportPlugin(TestTemporaryFiles.Instance, new RecordingTranslationService())
-            .WriteAsync(path, SampleRows().ToAsyncEnumerable(), SampleOptions());
+            .WriteAsync(path, new InMemoryCatalogRepository(SampleRows()), SampleOptions());
 
         var header = new byte[15];
         await using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None))
@@ -103,7 +104,7 @@ public sealed class AccessListExportTests : IDisposable
             Properties = new Dictionary<string, object?> { ["Disk"] = "Music disc" }
         };
         IFileExporter exporter = new AccessListExportPlugin(TestTemporaryFiles.Instance, new RecordingTranslationService());
-        await exporter.WriteAsync(path, new[] { record }.ToAsyncEnumerable());
+        await exporter.WriteAsync(path, new InMemoryCatalogRepository(new[] { record }));
 
         using var database = Database.Open(path, readOnly: true);
         var table = database.GetTable("ItemList")!;
@@ -126,7 +127,7 @@ public sealed class AccessListExportTests : IDisposable
             new("plain", "plain.pdf", CatalogRecordKind.File)
         ];
         await new AccessListExportPlugin(TestTemporaryFiles.Instance, new RecordingTranslationService())
-            .WriteAsync(path, records.ToAsyncEnumerable(), new AccessListExportOptions
+            .WriteAsync(path, new InMemoryCatalogRepository(records), new AccessListExportOptions
             {
                 Columns = [new("Name", "Name"), new("Disk", "Disk")]
             });
@@ -158,7 +159,7 @@ public sealed class AccessListExportTests : IDisposable
             },
             new("plain", "plain.pdf", CatalogRecordKind.File)
         ];
-        await new AccessListExportPlugin(TestTemporaryFiles.Instance, new RecordingTranslationService()).WriteAsync(path, records.ToAsyncEnumerable());
+        await new AccessListExportPlugin(TestTemporaryFiles.Instance, new RecordingTranslationService()).WriteAsync(path, new InMemoryCatalogRepository(records));
 
         using var database = Database.Open(path, readOnly: true);
         var table = database.GetTable("ItemList")!;
@@ -189,7 +190,7 @@ public sealed class AccessListExportTests : IDisposable
 
         var plugin = new AccessListExportPlugin(TestTemporaryFiles.Instance, new RecordingTranslationService());
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => plugin.WriteAsync(path, Records(),
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => plugin.WriteAsync(path, new StreamingCatalogRepository(Records()),
             new AccessListExportOptions { Columns = [new("Name", "Name")] }, cancellationToken: cancellation.Token));
 
         Assert.Equal("original", await File.ReadAllTextAsync(path));
@@ -204,7 +205,7 @@ public sealed class AccessListExportTests : IDisposable
         var records = new[] { new CatalogRecord("row", new string('x', 256), CatalogRecordKind.File) };
         var plugin = new AccessListExportPlugin(TestTemporaryFiles.Instance, new RecordingTranslationService());
 
-        var error = await Assert.ThrowsAsync<AccessExportValueTooLongException>(() => plugin.WriteAsync(path, records.ToAsyncEnumerable()));
+        var error = await Assert.ThrowsAsync<AccessExportValueTooLongException>(() => plugin.WriteAsync(path, new InMemoryCatalogRepository(records)));
         Assert.Contains("255-character", error.Message);
         Assert.Equal("original", await File.ReadAllTextAsync(path));
         Assert.Single(workspace.EnumerateFileSystemInfos());
@@ -217,7 +218,7 @@ public sealed class AccessListExportTests : IDisposable
         await File.WriteAllTextAsync(path, "original");
 
         await Assert.ThrowsAsync<IOException>(() => new AccessListExportPlugin(TestTemporaryFiles.Instance, new RecordingTranslationService())
-            .WriteAsync(path, SampleRows().ToAsyncEnumerable(), SampleOptions()));
+            .WriteAsync(path, new InMemoryCatalogRepository(SampleRows()), SampleOptions()));
 
         Assert.Equal("original", await File.ReadAllTextAsync(path));
         Assert.Single(workspace.EnumerateFileSystemInfos());
@@ -233,7 +234,7 @@ public sealed class AccessListExportTests : IDisposable
             Size = 2,
             Status = "tracked"
         };
-        var loss = await plugin.AssessDataLossAsync("list.mdb", new[] { row }.ToAsyncEnumerable());
+        var loss = await plugin.AssessDataLossAsync("list.mdb", new InMemoryCatalogRepository(new[] { row }));
         Assert.Contains(loss, item => item.Name == FileFormatDataLossFields.Id);
         Assert.Contains(loss, item => item.Name == FileFormatDataLossFields.Status);
     }
@@ -248,7 +249,7 @@ public sealed class AccessListExportTests : IDisposable
         try
         {
             var path = Path.Combine(directory, "list.mdb");
-            await new AccessListExportPlugin(TestTemporaryFiles.Instance, new RecordingTranslationService()).WriteAsync(path, SampleRows().ToAsyncEnumerable(), SampleOptions());
+            await new AccessListExportPlugin(TestTemporaryFiles.Instance, new RecordingTranslationService()).WriteAsync(path, new InMemoryCatalogRepository(SampleRows()), SampleOptions());
 
             var provider = AceProviderFactAttribute.FindProvider();
             Assert.NotNull(provider);

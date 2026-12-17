@@ -35,9 +35,10 @@ public sealed class AccessListExportPlugin : IFileExporter
         [".mdb"], ["application/x-msaccess"], CanRead: false, CanWrite: true);
 
     public async Task<IReadOnlyList<FileFormatDataLossItem>> AssessDataLossAsync(string fileName,
-        IAsyncEnumerable<CatalogRecord> records,
+        ICatalogReadRepository catalog,
         CancellationToken cancellationToken = default)
     {
+        var records = catalog.ReadDocumentsAsync(cancellationToken);
         var entries = await records.Select(static record => new FileFormatDataLossEntry(record.Id, record.ParentId,
                 record.Name, record.Kind.ToString(), record.Size, record.Status,
                 record.Properties.ToDictionary(static pair => pair.Key, static _ => (string?)null)))
@@ -48,15 +49,16 @@ public sealed class AccessListExportPlugin : IFileExporter
         return items;
     }
 
-    public Task<long> WriteAsync(string destinationPath, IAsyncEnumerable<CatalogRecord> records,
+    public Task<long> WriteAsync(string destinationPath, ICatalogReadRepository catalog,
         IReadOnlyDictionary<string, object?>? metadata = null, CancellationToken cancellationToken = default) =>
-        WriteAsync(destinationPath, records, new AccessListExportOptions(), cancellationToken);
+        WriteAsync(destinationPath, catalog, new AccessListExportOptions(), cancellationToken);
 
     /// <summary>Writes the record stream using the selected Access columns.</summary>
-    public async Task<long> WriteAsync(string destinationPath, IAsyncEnumerable<CatalogRecord> records,
+    public async Task<long> WriteAsync(string destinationPath, ICatalogReadRepository catalog,
         AccessListExportOptions export,
         CancellationToken cancellationToken = default)
     {
+        var records = catalog.ReadDocumentsAsync(cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         var columns = export.Columns.ToArray();
         var names = NormalizeColumnNames(columns);
