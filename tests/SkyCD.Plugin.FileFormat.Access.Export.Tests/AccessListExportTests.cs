@@ -101,7 +101,7 @@ public sealed class AccessListExportTests : IDisposable
         {
             Path = "/Music/concert.mp3",
             Size = 8421376,
-            Properties = new Dictionary<string, object?> { ["Disk"] = "Music disc" }
+            Properties = new SkyCD.SDK.Properties.PropertiesCollection { ["Disk"] = "Music disc" }
         };
         IFileExporter exporter = new AccessListExportPlugin(TestTemporaryFiles.Instance, new RecordingTranslationService());
         await exporter.WriteAsync(path, new InMemoryCatalogRepository(new[] { record }));
@@ -122,7 +122,7 @@ public sealed class AccessListExportTests : IDisposable
         [
             new("song", "concert.mp3", CatalogRecordKind.File)
             {
-                Properties = new Dictionary<string, object?> { ["disk"] = "Music disc" }
+                Properties = new SkyCD.SDK.Properties.PropertiesCollection { ["disk"] = "Music disc" }
             },
             new("plain", "plain.pdf", CatalogRecordKind.File)
         ];
@@ -151,7 +151,7 @@ public sealed class AccessListExportTests : IDisposable
         [
             new("lecture", "lecture.pdf", CatalogRecordKind.File)
             {
-                Properties = new Dictionary<string, object?>
+                Properties = new SkyCD.SDK.Properties.PropertiesCollection
                 {
                     ["description"] = json.RootElement,
                     [KnownPropertyKeys.LastWriteTime] = timestamp
@@ -290,7 +290,7 @@ public sealed class AccessListExportTests : IDisposable
     [
         new("first", "O'Brien", CatalogRecordKind.File)
         {
-            Properties = new Dictionary<string, object?>
+            Properties = new SkyCD.SDK.Properties.PropertiesCollection
             {
                 ["Other"] = "Žąsis",
                 ["Empty"] = "",
