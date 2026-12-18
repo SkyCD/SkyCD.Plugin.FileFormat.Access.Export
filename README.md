@@ -101,6 +101,12 @@ Code that references the plugin can choose its own columns. `AccessListExportPlu
 SkyCD itself always uses the six default columns, so this overload is for code that embeds the
 plugin.
 
+## License
+
+[MIT](LICENSE). Bundled dependencies retain their own licenses:
+
+- [JustyBase.UCanAccess.File](third-party-licenses/JustyBase.UCanAccess.File) (Apache-2.0)
+
 ## Contributing
 
 - Report bugs and request features through [GitHub Issues](https://github.com/SkyCD/SkyCD.Plugin.FileFormat.Access.Export/issues).
