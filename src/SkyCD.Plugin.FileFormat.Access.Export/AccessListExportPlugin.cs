@@ -1,4 +1,5 @@
 using SkyCD.SDK.Properties;
+using SkyCD.SDK.Models;
 using FileDataType = UCanAccess.File.DataType;
 using SkyCD.Plugin.FileFormat.Access.Export.Exceptions;
 using SkyCD.Plugin.FileFormat.Access.Export.Models;
@@ -35,10 +36,10 @@ public sealed class AccessListExportPlugin : IFileExporter
         [".mdb"], ["application/x-msaccess"], CanRead: false, CanWrite: true);
 
     public async Task<IReadOnlyList<FileFormatDataLossItem>> AssessDataLossAsync(string fileName,
-        ICatalogReadRepository catalog,
+        ICatalog catalog,
         CancellationToken cancellationToken = default)
     {
-        var records = catalog.ReadDocumentsAsync(cancellationToken);
+        var records = catalog.Items.GetAll(cancellationToken);
         var entries = await records.Select(static record => new FileFormatDataLossEntry(record.Id, record.ParentId,
                 record.Name, record.Kind.ToString(), record.Size, record.Status,
                 record.Properties.ToDictionary(static pair => pair.Key, static _ => (string?)null)))
@@ -49,16 +50,16 @@ public sealed class AccessListExportPlugin : IFileExporter
         return items;
     }
 
-    public Task<long> WriteAsync(string destinationPath, ICatalogReadRepository catalog,
-        IReadOnlyDictionary<string, object?>? metadata = null, CancellationToken cancellationToken = default) =>
+    public Task<long> WriteAsync(string destinationPath, ICatalog catalog,
+        CancellationToken cancellationToken = default) =>
         WriteAsync(destinationPath, catalog, new AccessListExportOptions(), cancellationToken);
 
     /// <summary>Writes the record stream using the selected Access columns.</summary>
-    public async Task<long> WriteAsync(string destinationPath, ICatalogReadRepository catalog,
+    public async Task<long> WriteAsync(string destinationPath, ICatalog catalog,
         AccessListExportOptions export,
         CancellationToken cancellationToken = default)
     {
-        var records = catalog.ReadDocumentsAsync(cancellationToken);
+        var records = catalog.Items.GetAll(cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         var columns = export.Columns.ToArray();
         var names = NormalizeColumnNames(columns);
@@ -108,7 +109,7 @@ public sealed class AccessListExportPlugin : IFileExporter
         _ => value.ToString() ?? string.Empty
     };
 
-    private static object? ResolveValue(CatalogRecord record, string key) => key.ToLowerInvariant() switch
+    private static object? ResolveValue(CatalogItem record, string key) => key.ToLowerInvariant() switch
     {
         "name" => record.Name,
         "path" => record.Path ?? ReadProperty(record.Properties, "Path"),
@@ -142,7 +143,7 @@ public sealed class AccessListExportPlugin : IFileExporter
         return null;
     }
 
-    private static async Task WriteDatabaseAsync(string path, IAsyncEnumerable<CatalogRecord> records,
+    private static async Task WriteDatabaseAsync(string path, IAsyncEnumerable<CatalogItem> records,
         IReadOnlyList<AccessListColumn> columns, IReadOnlyList<string> names,
         CancellationToken cancellationToken)
     {

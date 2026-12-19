@@ -1,4 +1,5 @@
 using SkyCD.Testing;
+using SkyCD.SDK.Models;
 using SkyCD.SDK.Properties;
 using System;
 using System.Collections.Generic;
@@ -97,7 +98,7 @@ public sealed class AccessListExportTests : IDisposable
     public async Task Database_DefaultExportOmitsDiskColumn()
     {
         var path = Path.Combine(workspace.FullName, "list.mdb");
-        var record = new CatalogRecord("song", "concert.mp3", CatalogRecordKind.File)
+        var record = new CatalogItem("song", "concert.mp3", CatalogItemKind.File)
         {
             Path = "/Music/concert.mp3",
             Size = 8421376,
@@ -118,13 +119,13 @@ public sealed class AccessListExportTests : IDisposable
     public async Task Database_ExplicitDiskColumnExportsEntryProperty()
     {
         var path = Path.Combine(workspace.FullName, "list.mdb");
-        CatalogRecord[] records =
+        CatalogItem[] records =
         [
-            new("song", "concert.mp3", CatalogRecordKind.File)
+            new("song", "concert.mp3", CatalogItemKind.File)
             {
                 Properties = new SkyCD.SDK.Properties.PropertiesCollection { ["disk"] = "Music disc" }
             },
-            new("plain", "plain.pdf", CatalogRecordKind.File)
+            new("plain", "plain.pdf", CatalogItemKind.File)
         ];
         await new AccessListExportPlugin(TestTemporaryFiles.Instance, new RecordingTranslationService())
             .WriteAsync(path, new InMemoryCatalogRepository(records), new AccessListExportOptions
@@ -147,9 +148,9 @@ public sealed class AccessListExportTests : IDisposable
         const string timestamp = "2024-07-14T09:30:45Z";
         var path = Path.Combine(workspace.FullName, "list.mdb");
         using var json = JsonDocument.Parse("\"Public lecture notes\"");
-        CatalogRecord[] records =
+        CatalogItem[] records =
         [
-            new("lecture", "lecture.pdf", CatalogRecordKind.File)
+            new("lecture", "lecture.pdf", CatalogItemKind.File)
             {
                 Properties = new SkyCD.SDK.Properties.PropertiesCollection
                 {
@@ -157,7 +158,7 @@ public sealed class AccessListExportTests : IDisposable
                     [KnownPropertyKeys.LastWriteTime] = timestamp
                 }
             },
-            new("plain", "plain.pdf", CatalogRecordKind.File)
+            new("plain", "plain.pdf", CatalogItemKind.File)
         ];
         await new AccessListExportPlugin(TestTemporaryFiles.Instance, new RecordingTranslationService()).WriteAsync(path, new InMemoryCatalogRepository(records));
 
@@ -177,12 +178,12 @@ public sealed class AccessListExportTests : IDisposable
         var path = Path.Combine(workspace.FullName, "list.mdb");
         await File.WriteAllTextAsync(path, "original");
         using var cancellation = new CancellationTokenSource();
-        async IAsyncEnumerable<CatalogRecord> Records()
+        async IAsyncEnumerable<CatalogItem> Records()
         {
             for (var index = 0; index < 64; index++)
             {
                 await Task.Yield();
-                yield return new CatalogRecord(index.ToString(CultureInfo.InvariantCulture), "Name", CatalogRecordKind.File);
+                yield return new CatalogItem(index.ToString(CultureInfo.InvariantCulture), "Name", CatalogItemKind.File);
             }
 
             cancellation.Cancel();
@@ -202,7 +203,7 @@ public sealed class AccessListExportTests : IDisposable
     {
         var path = Path.Combine(workspace.FullName, "list.mdb");
         await File.WriteAllTextAsync(path, "original");
-        var records = new[] { new CatalogRecord("row", new string('x', 256), CatalogRecordKind.File) };
+        var records = new[] { new CatalogItem("row", new string('x', 256), CatalogItemKind.File) };
         var plugin = new AccessListExportPlugin(TestTemporaryFiles.Instance, new RecordingTranslationService());
 
         var error = await Assert.ThrowsAsync<AccessExportValueTooLongException>(() => plugin.WriteAsync(path, new InMemoryCatalogRepository(records)));
@@ -228,7 +229,7 @@ public sealed class AccessListExportTests : IDisposable
     public async Task ReportsLossOfEntryIdsAndStatus()
     {
         var plugin = new AccessListExportPlugin(TestTemporaryFiles.Instance, new RecordingTranslationService());
-        var row = new CatalogRecord("row", "Name", CatalogRecordKind.File)
+        var row = new CatalogItem("row", "Name", CatalogItemKind.File)
         {
             ParentId = "parent",
             Size = 2,
@@ -286,9 +287,9 @@ public sealed class AccessListExportTests : IDisposable
         Columns = [new("Name", "SELECT"), new("Other", "SELECT"), new("Empty", "Žąsis"), new("ReportSize", "Size"), new("When", "When")]
     };
 
-    private static CatalogRecord[] SampleRows() =>
+    private static CatalogItem[] SampleRows() =>
     [
-        new("first", "O'Brien", CatalogRecordKind.File)
+        new("first", "O'Brien", CatalogItemKind.File)
         {
             Properties = new SkyCD.SDK.Properties.PropertiesCollection
             {
@@ -298,7 +299,7 @@ public sealed class AccessListExportTests : IDisposable
                 ["When"] = new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero)
             }
         },
-        new("second", "Second", CatalogRecordKind.File)
+        new("second", "Second", CatalogItemKind.File)
     ];
 
 }
