@@ -1,6 +1,7 @@
+using SkyCD.SDK.FileFormats.DataLoss;
 using SkyCD.Testing;
-using SkyCD.SDK.Models;
-using SkyCD.SDK.Properties;
+using SkyCD.SDK.Database.Catalog.Items;
+using SkyCD.SDK.Database.Catalog.Properties;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -12,8 +13,9 @@ using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
-using SkyCD.SDK.Capabilities.Catalog;
-using SkyCD.SDK.Capabilities.FileFormats;
+
+using SkyCD.SDK.FileFormats.Reading;
+using SkyCD.SDK.FileFormats.Writing;
 using SkyCD.Plugin.FileFormat.Access.Export.Exceptions;
 using UCanAccess.File;
 using Xunit;
@@ -35,8 +37,8 @@ public sealed class AccessListExportTests : IDisposable
         Assert.Equal(["SELECT", "select_2", "Žąsis", "Column4", "Column5", "SELECT_2_2", "Column7"],
             AccessListExportPlugin.NormalizeColumnNames(columns));
         var plugin = new AccessListExportPlugin(TestTemporaryFiles.Instance, new RecordingTranslationService());
-        Assert.IsAssignableFrom<IFileExporter>(plugin);
-        Assert.IsNotAssignableFrom<IFileReader>(plugin);
+        Assert.IsAssignableFrom<IFileExporterCapability>(plugin);
+        Assert.IsNotAssignableFrom<IFileReaderCapability>(plugin);
         Assert.False(plugin.SupportedFormat.CanRead);
         Assert.True(plugin.SupportedFormat.CanWrite);
     }
@@ -102,9 +104,9 @@ public sealed class AccessListExportTests : IDisposable
         {
             Path = "/Music/concert.mp3",
             Size = 8421376,
-            Properties = new SkyCD.SDK.Properties.PropertiesCollection { ["Disk"] = "Music disc" }
+            Properties = new SkyCD.SDK.Database.Catalog.Properties.PropertiesCollection { ["Disk"] = "Music disc" }
         };
-        IFileExporter exporter = new AccessListExportPlugin(TestTemporaryFiles.Instance, new RecordingTranslationService());
+        IFileExporterCapability exporter = new AccessListExportPlugin(TestTemporaryFiles.Instance, new RecordingTranslationService());
         await exporter.WriteAsync(path, new InMemoryCatalogRepository(new[] { record }));
 
         using var database = Database.Open(path, readOnly: true);
@@ -123,7 +125,7 @@ public sealed class AccessListExportTests : IDisposable
         [
             new("song", "concert.mp3", CatalogItemKind.File)
             {
-                Properties = new SkyCD.SDK.Properties.PropertiesCollection { ["disk"] = "Music disc" }
+                Properties = new SkyCD.SDK.Database.Catalog.Properties.PropertiesCollection { ["disk"] = "Music disc" }
             },
             new("plain", "plain.pdf", CatalogItemKind.File)
         ];
@@ -152,7 +154,7 @@ public sealed class AccessListExportTests : IDisposable
         [
             new("lecture", "lecture.pdf", CatalogItemKind.File)
             {
-                Properties = new SkyCD.SDK.Properties.PropertiesCollection
+                Properties = new SkyCD.SDK.Database.Catalog.Properties.PropertiesCollection
                 {
                     ["description"] = json.RootElement,
                     [KnownPropertyKeys.LastWriteTime] = timestamp
@@ -236,8 +238,8 @@ public sealed class AccessListExportTests : IDisposable
             Status = "tracked"
         };
         var loss = await plugin.AssessDataLossAsync("list.mdb", new InMemoryCatalogRepository(new[] { row }));
-        Assert.Contains(loss, item => item.Name == FileFormatDataLossFields.Id);
-        Assert.Contains(loss, item => item.Name == FileFormatDataLossFields.Status);
+        Assert.True(loss[FileFormatDataLossCategories.EntryIds] > 0);
+        Assert.True(loss[FileFormatDataLossCategories.EntryStatuses] > 0);
     }
 
     [AceProviderFact]
@@ -291,7 +293,7 @@ public sealed class AccessListExportTests : IDisposable
     [
         new("first", "O'Brien", CatalogItemKind.File)
         {
-            Properties = new SkyCD.SDK.Properties.PropertiesCollection
+            Properties = new SkyCD.SDK.Database.Catalog.Properties.PropertiesCollection
             {
                 ["Other"] = "Žąsis",
                 ["Empty"] = "",
