@@ -14,7 +14,7 @@ public sealed class ExceptionCatalogTests
     {
         Assert.Single(typeof(AccessListExportPlugin).GetConstructors());
         var registry = new RecordingTranslationService();
-        _ = new AccessListExportPlugin(TestTemporaryFiles.Instance, registry);
+        _ = new AccessListExportPlugin(registry);
 
         var catalog = Assert.IsType<EmbeddedTranslationCatalog>(registry.Catalog);
         var yaml = Assert.IsType<string>(catalog.GetCatalog(culture));

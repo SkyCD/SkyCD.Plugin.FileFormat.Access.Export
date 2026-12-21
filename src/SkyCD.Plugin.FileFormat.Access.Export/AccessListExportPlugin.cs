@@ -8,7 +8,6 @@ using SkyCD.Plugin.FileFormat.Access.Export.Models;
 
 using SkyCD.SDK.FileFormats;
 using SkyCD.SDK.FileFormats.Writing;
-using SkyCD.SDK.FileSystem.Temporary;
 using SkyCD.SDK.Localization;
 using System.Collections.Generic;
 using System.Globalization;
@@ -20,17 +19,19 @@ using System.Threading;
 using System;
 using UCanAccess.File;
 
+using FsDirectory = SkyCD.IO.FileSystem.Directory;
+
 namespace SkyCD.Plugin.FileFormat.Access.Export;
 
 public sealed class AccessListExportPlugin : IFileExporterCapability
 {
     private const int MaxTextCharacters = 255;
-    private readonly ITemporaryFileService temporaryFiles;
 
-    public AccessListExportPlugin(ITemporaryFileService temporaryFiles, ITranslationService registry)
+
+    public AccessListExportPlugin(ITranslationService registry)
     {
         ArgumentNullException.ThrowIfNull(registry);
-        this.temporaryFiles = temporaryFiles;
+
         registry.RegisterCatalog(new EmbeddedTranslationCatalog(typeof(AccessListExportPlugin).Assembly,
             "SkyCD.Plugin.FileFormat.Access.Export.Translations."));
     }
@@ -69,7 +70,7 @@ public sealed class AccessListExportPlugin : IFileExporterCapability
         var columns = export.Columns.ToArray();
         var names = NormalizeColumnNames(columns);
         var destination = Path.GetFullPath(destinationPath);
-        using var temporary = temporaryFiles.CreateDirectory(Path.GetDirectoryName(destination));
+        using var temporary = FsDirectory.CreateTempDirectory("skycd-access-export-", Path.GetDirectoryName(destination));
         var databasePath = temporary.GetFilePath("catalog.mdb");
 
         await Task.Run(() => WriteDatabaseAsync(databasePath, records, columns, names,
